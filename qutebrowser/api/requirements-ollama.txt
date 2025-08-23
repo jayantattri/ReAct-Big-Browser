@@ -1,0 +1,26 @@
+# Ollama integration dependencies for Hybrid Autonomous Browser
+# Install with: pip install -r requirements-ollama.txt
+
+# Core LangChain Ollama integration
+langchain-ollama>=0.1.0
+
+# Alternative if langchain-ollama not available
+langchain-community>=0.0.20
+
+# HTTP requests for Ollama API
+requests>=2.25.0
+
+# Core LangChain components (if not already installed)
+langchain>=0.1.0
+langchain-core>=0.1.0
+
+# Async support
+asyncio
+aiohttp>=3.8.0
+
+# JSON handling
+json5>=0.9.0
+
+# Optional: For enhanced model management
+psutil>=5.8.0  # System resource monitoring
+tqdm>=4.62.0   # Progress bars for model downloads

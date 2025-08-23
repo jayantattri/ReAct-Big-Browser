@@ -22,6 +22,7 @@ class ModelProvider(Enum):
     OPENAI = "openai"
     DEEPSEEK = "deepseek"
     GOOGLE = "google"
+    OLLAMA = "ollama"
     LOCAL = "local"
 
 
@@ -67,6 +68,24 @@ class ModelConfig:
     cost_per_token: float = 0.0
     rate_limit_rpm: int = 1000
     rate_limit_tpm: int = 80000
+    
+    # Ollama-specific settings
+    ollama_host: str = "http://localhost:11434"
+    ollama_model_path: Optional[str] = None
+    ollama_num_predict: int = -1  # -1 for unlimited
+    ollama_num_ctx: int = 2048
+    ollama_temperature: Optional[float] = None  # Uses temperature if None
+    ollama_top_k: int = 40
+    ollama_top_p: float = 0.9
+    ollama_repeat_penalty: float = 1.1
+    ollama_seed: Optional[int] = None
+    ollama_stop: List[str] = field(default_factory=list)
+    
+    # Local model optimization
+    local_optimization: bool = True
+    batch_processing: bool = False  # Local models typically better with single requests
+    streaming: bool = True
+    keep_alive: str = "5m"  # How long to keep model loaded in Ollama
 
 
 @dataclass
@@ -324,6 +343,43 @@ class HybridBrowserConfig:
         self.react.error_recovery_attempts = 3
         self.learning.data_sharing = False
         self.learning.anonymize_data = True
+    
+    def optimize_for_local_models(self):
+        """Optimize configuration specifically for local models."""
+        # Model settings for local optimization
+        self.model.local_optimization = True
+        self.model.streaming = True
+        self.model.timeout = 60  # Local models may be slower
+        self.model.batch_processing = False  # Better with individual requests
+        
+        # Performance settings for local models
+        self.performance.parallel_analysis = False  # Sequential processing is often better
+        self.performance.caching_strategy = "aggressive"  # Cache more to reduce model calls
+        self.performance.memory_management = "adaptive"
+        self.performance.max_concurrent_tasks = 1  # One task at a time for stability
+        
+        # ReAct settings optimized for local models
+        self.react.max_iterations = 30  # Fewer iterations to reduce total time
+        self.react.thinking_time_limit = 45  # More time for individual thoughts
+        self.react.step_timeout = 45  # More time per step
+        self.react.total_timeout = 600  # 10 minutes total (local models are slower)
+        self.react.confidence_threshold = 0.6  # Slightly lower threshold
+        self.react.intermediate_validation = False  # Skip validation for speed
+        
+        # Tool settings for local models
+        self.tools.planning_timeout = 90  # More time for planning
+        self.tools.analysis_timeout = 60  # More time for analysis
+        self.tools.verification_enabled = False  # Skip verification for speed
+        
+        # UI settings for local model experience
+        self.ui.progress_display = True  # Show progress since it's slower
+        self.ui.step_by_step_display = True  # Show what's happening
+        self.ui.reasoning_display = True  # Show reasoning process
+        
+        # Learning settings for local models
+        self.learning.pattern_learning = True  # Learn patterns to improve efficiency
+        self.learning.learning_rate = 0.15  # Slightly higher learning rate
+        self.learning.pattern_confidence_threshold = 0.7  # Lower threshold for patterns
 
 
 class ConfigManager:
@@ -448,6 +504,13 @@ class ConfigManager:
                 model_config.provider = ModelProvider.OPENAI
             elif "deepseek" in model_name.lower():
                 model_config.provider = ModelProvider.DEEPSEEK
+            elif any(ollama_model in model_name.lower() for ollama_model in [
+                "llama", "mistral", "codellama", "qwen", "llava", "phi", "gemma", "solar"
+            ]):
+                model_config.provider = ModelProvider.OLLAMA
+                # Apply Ollama optimizations
+                model_config.local_optimization = True
+                model_config.streaming = True
         
         return model_config
     
@@ -468,6 +531,8 @@ class ConfigManager:
             config.optimize_for_accuracy()
         elif preset == "safety":
             config.optimize_for_safety()
+        elif preset == "local":
+            config.optimize_for_local_models()
         elif preset == "debug":
             config.debug_mode = True
             config.log_level = LogLevel.DEBUG
@@ -601,6 +666,9 @@ ACCURACY_CONFIG.optimize_for_accuracy()
 SAFETY_CONFIG = HybridBrowserConfig()
 SAFETY_CONFIG.optimize_for_safety()
 
+LOCAL_CONFIG = HybridBrowserConfig()
+LOCAL_CONFIG.optimize_for_local_models()
+
 # Model-specific configurations
 CLAUDE_CONFIG = ModelConfig(
     provider=ModelProvider.ANTHROPIC,
@@ -630,6 +698,92 @@ DEEPSEEK_CONFIG = ModelConfig(
     context_window=64000,
     supports_vision=False,
     supports_tools=True
+)
+
+# Ollama model configurations for popular local models
+OLLAMA_LLAMA3_CONFIG = ModelConfig(
+    provider=ModelProvider.OLLAMA,
+    model_name="llama3.1:8b",
+    temperature=0.1,
+    max_tokens=4000,
+    context_window=8192,
+    supports_vision=False,
+    supports_tools=True,
+    ollama_num_ctx=8192,
+    ollama_temperature=0.1,
+    local_optimization=True,
+    streaming=True
+)
+
+OLLAMA_LLAMA3_70B_CONFIG = ModelConfig(
+    provider=ModelProvider.OLLAMA,
+    model_name="llama3.1:70b",
+    temperature=0.1,
+    max_tokens=4000,
+    context_window=8192,
+    supports_vision=False,
+    supports_tools=True,
+    ollama_num_ctx=8192,
+    ollama_temperature=0.1,
+    local_optimization=True,
+    streaming=True,
+    timeout=60  # Larger model needs more time
+)
+
+OLLAMA_MISTRAL_CONFIG = ModelConfig(
+    provider=ModelProvider.OLLAMA,
+    model_name="mistral:7b",
+    temperature=0.1,
+    max_tokens=4000,
+    context_window=8192,
+    supports_vision=False,
+    supports_tools=True,
+    ollama_num_ctx=8192,
+    ollama_temperature=0.1,
+    local_optimization=True,
+    streaming=True
+)
+
+OLLAMA_CODELLAMA_CONFIG = ModelConfig(
+    provider=ModelProvider.OLLAMA,
+    model_name="codellama:13b",
+    temperature=0.1,
+    max_tokens=4000,
+    context_window=16384,
+    supports_vision=False,
+    supports_tools=True,
+    ollama_num_ctx=16384,
+    ollama_temperature=0.1,
+    local_optimization=True,
+    streaming=True
+)
+
+OLLAMA_QWEN_CONFIG = ModelConfig(
+    provider=ModelProvider.OLLAMA,
+    model_name="qwen2.5:14b",
+    temperature=0.1,
+    max_tokens=4000,
+    context_window=32768,
+    supports_vision=False,
+    supports_tools=True,
+    ollama_num_ctx=32768,
+    ollama_temperature=0.1,
+    local_optimization=True,
+    streaming=True
+)
+
+OLLAMA_LLAVA_CONFIG = ModelConfig(
+    provider=ModelProvider.OLLAMA,
+    model_name="llava:13b",
+    temperature=0.1,
+    max_tokens=4000,
+    context_window=4096,
+    supports_vision=True,  # Vision-capable model
+    supports_tools=True,
+    ollama_num_ctx=4096,
+    ollama_temperature=0.1,
+    local_optimization=True,
+    streaming=True
 )
 
 

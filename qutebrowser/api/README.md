@@ -41,18 +41,31 @@ This project implements a cutting-edge autonomous browser that combines **modern
 
 ### Basic Usage
 
+**With Cloud Models:**
 ```python
 from qutebrowser.api import HybridAutonomousBrowser
 
-# Initialize hybrid browser
+# Initialize with cloud model
 browser = HybridAutonomousBrowser(
     model_type="claude-3-5-sonnet-20241022",
     execution_mode="autonomous"
 )
 
-# Execute complex task
 result = await browser.execute_complex_task(
     "Research the top 3 AI coding assistants and compare their features"
+)
+```
+
+**With Local Models (Ollama):**
+```python
+# Initialize with local model - automatically optimized
+browser = HybridAutonomousBrowser(
+    model_type="llama3.1:8b",  # Uses Ollama automatically
+    execution_mode="autonomous"
+)
+
+result = await browser.execute_complex_task(
+    "Find Python tutorials and explain what makes them good"
 )
 
 print(f"Success: {result['success']}")
@@ -82,6 +95,44 @@ config.optimize_for_performance()
 
 browser = HybridAutonomousBrowser(config=config)
 ```
+
+## 🏠 Local Model Support (Ollama)
+
+The system includes comprehensive support for local models via Ollama:
+
+### Quick Ollama Setup
+```bash
+# Check environment
+python -m qutebrowser.api.examples.ollama_examples check
+
+# Auto-setup with recommended models
+python -m qutebrowser.api.examples.ollama_examples setup
+
+# Test integration
+python -m qutebrowser.api.examples.ollama_examples demo
+```
+
+### Recommended Models
+- **`llama3.1:8b`** - Best balance of speed and capability (4.7GB)
+- **`qwen2.5:14b`** - Superior reasoning capabilities (8.7GB)  
+- **`codellama:13b`** - Optimized for technical tasks (7.3GB)
+- **`mistral:7b`** - Fastest responses (4.1GB)
+
+### Local Model Benefits
+- **🔒 Complete Privacy** - No data sent to external servers
+- **💰 Cost Effective** - No API fees after setup
+- **🌐 Offline Operation** - Works without internet
+- **⚙️ Full Control** - Customize behavior and data handling
+
+### Auto-Optimization
+Local models are automatically detected and optimized with:
+- Extended timeouts for slower inference
+- Sequential processing for stability
+- Aggressive caching to reduce calls
+- Progress indicators for better UX
+- Pattern learning for efficiency
+
+See [Ollama README](examples/README_OLLAMA.md) for detailed setup guide.
 
 ## 🧠 Core Components
 

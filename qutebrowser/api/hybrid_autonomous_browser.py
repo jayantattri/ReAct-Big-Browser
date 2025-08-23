@@ -74,17 +74,28 @@ class HybridAutonomousBrowser:
     def __init__(self, 
                  model_type: str = "claude-3-5-sonnet-20241022",
                  win_id: int = None,
-                 execution_mode: ExecutionMode = ExecutionMode.AUTONOMOUS):
+                 execution_mode: ExecutionMode = ExecutionMode.AUTONOMOUS,
+                 config: Optional['HybridBrowserConfig'] = None):
         """Initialize the hybrid autonomous browser.
         
         Args:
             model_type: The reasoning model to use (claude-3.5-sonnet, gpt-4o, etc.)
             win_id: Qutebrowser window ID to operate on
             execution_mode: How the browser should execute tasks
+            config: Optional configuration to use instead of auto-detection
         """
         self.model_type = model_type
         self.execution_mode = execution_mode
         self.task_counter = 0
+        
+        # Detect if this is a local model and optimize accordingly
+        self.is_local_model = self._detect_local_model(model_type)
+        
+        # Initialize configuration
+        if config:
+            self.config = config
+        else:
+            self.config = self._create_optimized_config()
         
         # Initialize core components
         self.reasoning_model = self._initialize_reasoning_model(model_type)
@@ -93,7 +104,7 @@ class HybridAutonomousBrowser:
         self.memory = HybridReActMemory()
         self.error_recovery = HybridErrorRecovery(self.reasoning_model)
         
-        # Create the hybrid agent
+        # Create the hybrid agent with optimized settings
         self.agent = self._create_hybrid_agent()
         self.agent_executor = self._create_agent_executor()
         
@@ -105,27 +116,58 @@ class HybridAutonomousBrowser:
         self.current_execution: Optional[TaskExecution] = None
         self.execution_history: deque[TaskExecution] = deque(maxlen=1000)
         
+        # Performance monitoring for adaptive behavior
+        self.performance_history = deque(maxlen=50)
+        self.adaptation_enabled = True
+        
         # Setup logging
         self.logger = self._setup_logging()
         
-        self.logger.info(f"Hybrid Autonomous Browser initialized with {model_type}")
+        optimization_note = " (optimized for local)" if self.is_local_model else ""
+        self.logger.info(f"Hybrid Autonomous Browser initialized with {model_type}{optimization_note}")
     
     def _initialize_reasoning_model(self, model_type: str):
         """Initialize the reasoning model based on type."""
-        if "claude" in model_type.lower():
-            return ChatAnthropic(
-                model=model_type,
-                temperature=0.1,
-                max_tokens=8000
-            )
-        elif "gpt" in model_type.lower():
-            return ChatOpenAI(
-                model=model_type,
-                temperature=0.1,
-                max_tokens=8000
-            )
-        else:
-            # Default to Claude
+        try:
+            # Import here to avoid circular imports
+            from .ollama_provider import OllamaProvider, create_ollama_model
+            from .hybrid_config import ModelProvider, ModelConfig
+            
+            # Check if it's an Ollama model
+            ollama_indicators = ["llama", "mistral", "codellama", "qwen", "llava", "phi", "gemma", "solar"]
+            if any(indicator in model_type.lower() for indicator in ollama_indicators):
+                # Create Ollama model
+                ollama_model = create_ollama_model(model_type)
+                if ollama_model:
+                    self.logger.info(f"Initialized Ollama model: {model_type}")
+                    return ollama_model
+                else:
+                    self.logger.warning(f"Failed to initialize Ollama model {model_type}, falling back to Claude")
+            
+            # Cloud models
+            if "claude" in model_type.lower():
+                return ChatAnthropic(
+                    model=model_type,
+                    temperature=0.1,
+                    max_tokens=8000
+                )
+            elif "gpt" in model_type.lower():
+                return ChatOpenAI(
+                    model=model_type,
+                    temperature=0.1,
+                    max_tokens=8000
+                )
+            else:
+                # Default to Claude
+                return ChatAnthropic(
+                    model="claude-3-5-sonnet-20241022",
+                    temperature=0.1,
+                    max_tokens=8000
+                )
+                
+        except ImportError as e:
+            self.logger.warning(f"Ollama provider not available: {e}")
+            # Fall back to cloud models
             return ChatAnthropic(
                 model="claude-3-5-sonnet-20241022",
                 temperature=0.1,
@@ -152,17 +194,57 @@ class HybridAutonomousBrowser:
     
     def _create_agent_executor(self) -> AgentExecutor:
         """Create the agent executor with enhanced capabilities."""
+        # Use configuration-based settings
+        max_iterations = self.config.react.max_iterations if hasattr(self, 'config') else 50
+        max_time = self.config.react.total_timeout if hasattr(self, 'config') else 300
+        
         return AgentExecutor(
             agent=self.agent,
             tools=self.tool_registry.get_tools(),
             memory=self.memory.conversation_memory,
             verbose=True,
-            max_iterations=50,
-            max_execution_time=300,  # 5 minutes max
+            max_iterations=max_iterations,
+            max_execution_time=max_time,
             early_stopping_method="generate",
             handle_parsing_errors=True,
             return_intermediate_steps=True
         )
+    
+    def _detect_local_model(self, model_type: str) -> bool:
+        """Detect if the model is a local model.
+        
+        Args:
+            model_type: Model type string
+            
+        Returns:
+            True if it's a local model
+        """
+        local_indicators = [
+            "llama", "mistral", "codellama", "qwen", "llava", 
+            "phi", "gemma", "solar", "alpaca", "vicuna"
+        ]
+        return any(indicator in model_type.lower() for indicator in local_indicators)
+    
+    def _create_optimized_config(self) -> 'HybridBrowserConfig':
+        """Create optimized configuration based on model type.
+        
+        Returns:
+            Optimized configuration
+        """
+        from .hybrid_config import HybridBrowserConfig
+        
+        config = HybridBrowserConfig()
+        
+        if self.is_local_model:
+            # Optimize for local models
+            config.optimize_for_local_models()
+            self.logger.info("Applied local model optimizations")
+        else:
+            # Default cloud model optimizations
+            config.optimize_for_performance()
+            self.logger.info("Applied cloud model optimizations")
+        
+        return config
     
     def _get_hybrid_system_prompt(self) -> str:
         """Get the comprehensive system prompt for the hybrid agent."""

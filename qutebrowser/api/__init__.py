@@ -74,6 +74,19 @@ from .hybrid_config import (
     load_config,
     save_config
 )
+from .ollama_provider import (
+    OllamaManager,
+    OllamaProvider,
+    create_ollama_model,
+    setup_ollama_environment,
+    list_available_models,
+    get_best_available_model
+)
+from .model_management import (
+    ModelManager,
+    quick_model_test,
+    print_model_status
+)
 
 __version__ = "1.0.0"
 __author__ = "Hybrid Autonomous Browser Project"
@@ -104,6 +117,19 @@ __all__ = [
     
     # Memory and patterns
     "WorkflowPatternDatabase",
+    
+    # Ollama integration
+    "OllamaManager",
+    "OllamaProvider", 
+    "create_ollama_model",
+    "setup_ollama_environment",
+    "list_available_models",
+    "get_best_available_model",
+    
+    # Model management
+    "ModelManager",
+    "quick_model_test",
+    "print_model_status",
     
     # Enums
     "ExecutionMode",
